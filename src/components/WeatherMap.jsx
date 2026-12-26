@@ -14,7 +14,8 @@ const LAYERS = [
   { id: "wind", name: "Wind", low: "Calm", high: "Strong", scale: "#fff, #b5d6ff, #4a9bff" },
   { id: "pressure", name: "Pressure", low: "Low", high: "High", scale: "#9fdcff, #fbeec0, #f08a45, #dc2f1e" },
 ];
-const LAST_HOUR = 66;
+// How far ahead the free map tiles reach.
+const MAP_HOURS = 70;
 
 // The base map is drawn from our own files, not from a tile service, because
 // most tile services do not show India's official borders. countries.json is
@@ -37,6 +38,7 @@ function drawLabels(map, group, countries, cities, home) {
   const zoom = map.getZoom();
   const bounds = map.getBounds();
   const taken = [];
+  const hits = [];
   const fits = (box) => {
     if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) return false;
     taken.push(box);
@@ -48,6 +50,7 @@ function drawLabels(map, group, countries, cities, home) {
     const half = name.length * (kind === "country" ? 4.6 : 3.6) + 6;
     const box = kind === "country" ? [x - half, y - 10, x + half, y + 10] : [x - 5, y - 9, x + half * 2 + 4, y + 9];
     if (!fits(box)) return;
+    if (kind === "city") hits.push({ box, name, lat, lon });
     const html = document.createElement("span");
     html.textContent = name;
     L.marker([lat, lon], {
@@ -62,37 +65,33 @@ function drawLabels(map, group, countries, cities, home) {
     for (const { properties: c } of countries) if (c.rank <= zoom) write(c.name, c.y, c.x, "country");
   }
   for (const [name, lat, lon, rank] of cities) if (rank <= zoom - 1) write(name, lat, lon, "city");
+  map.cityHits = hits;
 }
 
-export default function WeatherMap({ location }) {
-  const { lat, lon, name, localtime, localtime_epoch } = location;
+export default function WeatherMap({ location, epoch, hoursAhead, temp, pending, onPick }) {
+  const { lat, lon, name } = location;
   const box = useRef(null);
   const map = useRef(null);
   const marker = useRef(null);
+  const pick = useRef(onPick);
   const [layer, setLayer] = useState(LAYERS[0]);
-  const [ahead, setAhead] = useState(0);
   const [failed, setFailed] = useState(false);
-
-  const epoch = (Math.floor(localtime_epoch / 3600) + ahead) * 3600;
-  // Difference between the city's clock and UTC, to the nearest quarter hour.
-  const offset = Math.round((Date.parse(`${localtime.replace(" ", "T")}:00Z`) / 1000 - localtime_epoch) / 900) * 900;
-  const time = new Date((epoch + offset) * 1000).toLocaleString("en-US", {
-    timeZone: "UTC", weekday: "short", hour: "numeric", minute: "2-digit",
-  });
-  const label = ahead === 0 ? "Now" : time;
+  const covered = hoursAhead <= MAP_HOURS;
+  const tileHour = Math.floor(epoch / 3600) * 3600;
+  pick.current = onPick;
 
   useEffect(() => {
-    const m = L.map(box.current, { minZoom: 3, maxZoom: 9, scrollWheelZoom: false,
-      maxBounds: [[-75, -190], [85, 190]], maxBoundsViscosity: 1,
+    const m = L.map(box.current, {
+      minZoom: 3, maxZoom: 9, scrollWheelZoom: false, maxBounds: [[-75, -190], [85, 190]], maxBoundsViscosity: 1,
     });
     m.attributionControl.setPrefix(false);
     m.attributionControl.addAttribution(
-      'Borders: <a href="https://www.naturalearthdata.com/">Natural Earth</a> (India edition), ' +
-        'states: <a href="https://github.com/datameet/maps">DataMeet</a> (CC BY 4.0, simplified)',
+      'Weather: WeatherAPI.com. Borders: <a href="https://www.naturalearthdata.com/">Natural Earth</a> (India edition), ' +
+        '<a href="https://github.com/datameet/maps">DataMeet</a> (CC BY 4.0, simplified)',
     );
-    const pane = (name, z) => {
-      m.createPane(name).style.cssText = `z-index:${z};pointer-events:none`;
-      return L.canvas({ pane: name, padding: 0.4 });
+    const pane = (id, z) => {
+      m.createPane(id).style.cssText = `z-index:${z};pointer-events:none`;
+      return L.canvas({ pane: id, padding: 0.4 });
     };
     m.landCanvas = pane("land", 250);
     // Sea. It has to be a drawn layer for the weather colours to blend with it.
@@ -104,39 +103,65 @@ export default function WeatherMap({ location }) {
     m.getPane("weather").style.mixBlendMode = "multiply";
     m.lineCanvas = pane("borders", 350);
     pane("names", 450);
+
+    // One click picks a place; a double click only zooms.
+    let timer;
+    m.on("click", ({ containerPoint: { x, y }, latlng }) => {
+      clearTimeout(timer);
+      const spot = latlng.wrap();
+      const city = m.cityHits?.find(({ box: b }) => x > b[0] - 6 && x < b[2] + 6 && y > b[1] - 6 && y < b[3] + 6);
+      timer = setTimeout(() => {
+        const [a, b] = city ? [city.lat, city.lon] : [spot.lat, spot.lng];
+        pick.current({ q: `${a.toFixed(2)},${b.toFixed(2)}`, name: city?.name, lat: a, lon: b });
+      }, 260);
+    });
+    m.on("dblclick", () => clearTimeout(timer));
+    m.setView([lat, lon], 5);
     map.current = m;
     return () => {
+      clearTimeout(timer);
       m.remove();
       map.current = null;
     };
+    // The map is created once; later moves happen below.
   }, []);
 
+  // The pin: jumps to a clicked spot at once, then shows its temperature.
+  const pin = pending ?? { lat, lon };
+  const pinText = pending ? `${pending.name ?? "Loading"}…` : `${name}, ${temp}`;
   useEffect(() => {
-    map.current.setView([lat, lon], 5);
-    marker.current?.remove();
-    marker.current = L.circleMarker([lat, lon], {
-      radius: 8, color: "#0b1424", weight: 3, fillColor: "#ffc45c", fillOpacity: 1,
-    }).bindTooltip(name, { permanent: true, direction: "top", offset: [0, -8] }).addTo(map.current);
-  }, [lat, lon, name]);
+    const m = map.current;
+    if (!m.getBounds().pad(-0.1).contains([pin.lat, pin.lon])) m.setView([pin.lat, pin.lon], Math.max(m.getZoom(), 5));
+    marker.current ??= L.circleMarker([pin.lat, pin.lon], {
+      radius: 8, color: "#0b1424", weight: 3, fillColor: "#ffc45c", fillOpacity: 1, interactive: false,
+    }).bindTooltip("", { permanent: true, direction: "top", offset: [0, -8] }).addTo(m);
+    marker.current.setLatLng([pin.lat, pin.lon]);
+    const text = document.createElement("span");
+    text.textContent = pinText;
+    marker.current.setTooltipContent(text);
+  }, [pin.lat, pin.lon, pinText]);
+  useEffect(() => () => { marker.current = null; }, []);
 
+  const home = useRef(null);
+  home.current = { lat: pin.lat, lon: pin.lon, name: pinText };
+  const redraw = useRef(null);
   useEffect(() => {
     let live = true;
     const m = map.current;
-    const names = L.layerGroup();
-    const layers = [names];
-    let redraw;
     loadBaseMap()
       .then(([countries, states, cities]) => {
         if (!live) return;
-        const draw = (data, pane, style) =>
-          layers.push(L.geoJSON(data, { pane, interactive: false, style, renderer: pane === "land" ? m.landCanvas : m.lineCanvas }).addTo(m));
+        const draw = (data, paneName, style) =>
+          L.geoJSON(data, {
+            pane: paneName, interactive: false, style, renderer: paneName === "land" ? m.landCanvas : m.lineCanvas,
+          }).addTo(m);
         draw(countries, "land", { stroke: false, fillColor: "#f4f1e8", fillOpacity: 1 });
         draw(states, "borders", { color: "#4b5568", weight: 0.8, opacity: 0.6, fill: false });
         draw(countries, "borders", { color: "#28324a", weight: 1.4, opacity: 0.85, fill: false });
-        names.addTo(m);
-        redraw = () => drawLabels(m, names, countries.features, cities, { lat, lon, name });
-        m.on("moveend", redraw);
-        redraw();
+        const names = L.layerGroup().addTo(m);
+        redraw.current = () => drawLabels(m, names, countries.features, cities, home.current);
+        m.on("moveend", redraw.current);
+        redraw.current();
       })
       .catch((e) => {
         console.error(e);
@@ -144,59 +169,57 @@ export default function WeatherMap({ location }) {
       });
     return () => {
       live = false;
-      if (redraw) m.off("moveend", redraw);
-      layers.forEach((l) => l.remove());
+      redraw.current = null;
     };
-  }, [lat, lon, name]);
+  }, []);
+  useEffect(() => redraw.current?.(), [pin.lat, pin.lon, pinText]);
 
-  const shown = useRef(null);
+  // Keep the old hour visible until the new one has loaded, so playing the
+  // forecast does not flicker.
+  const stack = useRef([]);
   useEffect(() => {
-    // Wait for the slider to settle, then swap once the new hour has loaded.
-    let next;
+    if (!covered) {
+      stack.current.forEach((l) => l.remove());
+      stack.current = [];
+      return;
+    }
     const timer = setTimeout(() => {
       setFailed(false);
-      next = L.tileLayer(tiles(layer.id, epoch), {
-        pane: "weather", noWrap: true, maxNativeZoom: 6, opacity: 0.8, attribution: "Weather: WeatherAPI.com",
-      });
-      next.on("tileerror", () => setFailed(true));
+      const next = L.tileLayer(tiles(layer.id, tileHour), { pane: "weather", noWrap: true, maxNativeZoom: 6, opacity: 0.8 });
+      next.on("tileerror", () => stack.current.at(-1) === next && setFailed(true));
       next.once("load", () => {
-        if (shown.current !== next) shown.current?.remove();
-        shown.current = next;
+        const i = stack.current.indexOf(next);
+        if (i > 0) stack.current.splice(0, i).forEach((l) => l.remove());
       });
+      stack.current.push(next);
       next.addTo(map.current);
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-      if (next && shown.current !== next) next.remove();
-    };
-  }, [layer, epoch]);
+    }, 90);
+    return () => clearTimeout(timer);
+  }, [layer, tileHour, covered]);
+  useEffect(() => () => { stack.current = []; }, []);
 
   return (
     <>
-      <div className="map-layers" role="group" aria-label="Map layer">
-        {LAYERS.map((l) => (
-          <button key={l.id} aria-pressed={l === layer} onClick={() => setLayer(l)}>{l.name}</button>
-        ))}
-      </div>
-      <div className="map" ref={box} role="region" aria-label={`${layer.name} map around ${name}`} />
-      <div className="map-time">
-        <label htmlFor="map-hour">{label}</label>
-        <input
-          id="map-hour"
-          type="range"
-          min="0"
-          max={LAST_HOUR}
-          value={ahead}
-          aria-valuetext={label}
-          onChange={(event) => setAhead(Number(event.target.value))}
-        />
+      <div className="map-bar">
+        <div className="segments" role="group" aria-label="Map layer">
+          {LAYERS.map((l) => (
+            <button key={l.id} aria-pressed={l === layer} onClick={() => setLayer(l)}>{l.name}</button>
+          ))}
+        </div>
         <p className="legend">
           {layer.low}
           <span style={{ background: `linear-gradient(90deg, ${layer.scale})` }} />
           {layer.high}
         </p>
       </div>
-      {failed && <p className="hint" role="status">Some of the map could not load. Try another hour or layer.</p>}
+      <div className="map" ref={box} role="region" aria-label={`${layer.name} map around ${name}. Click a place to see its weather.`} />
+      <p className="hint" role="status">
+        {!covered
+          ? "The map covers the next 3 days only."
+          : failed
+            ? "Some of the map could not load. Try another hour or layer."
+            : "Select any place on the map to see its weather."}
+      </p>
     </>
   );
 }

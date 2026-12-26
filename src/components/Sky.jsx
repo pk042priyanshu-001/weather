@@ -57,9 +57,11 @@ export default function Sky({ scene, moving }) {
     let strike = -10;
     let bolt = [0.7, 1];
     let live = null;
+    let dock = 0;
     const state = { target: null, moving: true };
 
     const resize = () => {
+      dock = document.querySelector(".dock")?.offsetHeight ?? 0;
       const { innerWidth: w, innerHeight: h } = window;
       const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (w * h))) * quality;
       canvas.width = Math.round(w * scale);
@@ -104,7 +106,7 @@ export default function Sky({ scene, moving }) {
       }
 
       const scrolled = Math.min(window.scrollY / window.innerHeight, 1);
-      const ground = 0.02 - scrolled * 0.12;
+      const ground = dock / window.innerHeight - scrolled * 0.12;
       const wide = window.innerWidth > 760;
       const place = ([p, height, visible]) => [
         wide ? 0.64 + p * 0.3 : 0.5 + p * 0.42,
@@ -139,7 +141,7 @@ export default function Sky({ scene, moving }) {
     };
 
     resize();
-    engine.current = { state, queue };
+    engine.current = { state, queue, measure: () => { dock = document.querySelector(".dock")?.offsetHeight ?? 0; } };
     window.addEventListener("resize", onResize);
     window.addEventListener("scroll", queue, { passive: true });
     document.addEventListener("visibilitychange", queue);
@@ -158,6 +160,7 @@ export default function Sky({ scene, moving }) {
     if (!engine.current) return;
     engine.current.state.target = scene;
     engine.current.state.moving = moving;
+    engine.current.measure();
     engine.current.queue();
   }, [scene, moving]);
 

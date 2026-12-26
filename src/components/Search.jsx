@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icons.jsx";
 
-export default function Search({ onPick }) {
+export default function Search({ saved, onPick }) {
   const [text, setText] = useState("");
   const [results, setResults] = useState(null);
   const [error, setError] = useState("");
   const [active, setActive] = useState(0);
+  const [open, setOpen] = useState(false);
+  const input = useRef(null);
   const query = text.trim();
 
   useEffect(() => {
@@ -17,69 +20,95 @@ export default function Search({ onPick }) {
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: abort.signal });
         const body = await res.json();
-        if (res.ok) setResults(body);
+        if (res.ok) setResults(body.map((p) => ({ q: `id:${p.id}`, name: p.name, area: [p.region, p.country].filter(Boolean).join(", ") })));
         else setError(body.error);
       } catch {
         if (!abort.signal.aborted) setError("Search is not available right now.");
       }
-    }, 250);
+    }, 220);
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
   }, [query]);
 
-  const choose = (place) => {
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "/" && !/^(input|textarea|select)$/i.test(event.target.tagName)) {
+        event.preventDefault();
+        input.current.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const list = open ? (query ? results : saved) ?? [] : [];
+  const message = open && query && (error || (results?.length === 0 ? "No place found. Check the spelling, or click it on the map." : ""));
+
+  const choose = ({ q, name, area }) => {
     setText("");
-    onPick(`id:${place.id}`);
+    setOpen(false);
+    input.current.blur();
+    onPick({ q, name, area });
   };
 
   const onKeyDown = (event) => {
-    if (event.key === "Escape") setText("");
-    if (!results?.length || event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      setText("");
+      input.current.blur();
+    }
+    if (!list.length || event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setActive((i) => (i + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
+      setActive((i) => (i + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length);
     }
-    if (event.key === "Enter") choose(results[active]);
+    if (event.key === "Enter") choose(list[Math.min(active, list.length - 1)]);
   };
-
-  const message = error || (results?.length === 0 ? "No place found. Check the spelling or try a bigger city nearby." : "");
 
   return (
     <div className="search">
+      <Icon name="search" />
       <input
+        ref={input}
         type="text"
         role="combobox"
         aria-label="Search for a city"
-        aria-expanded={Boolean(results?.length)}
+        aria-expanded={list.length > 0}
         aria-controls="places"
-        aria-activedescendant={results?.length ? `place-${results[active].id}` : undefined}
+        aria-activedescendant={list.length ? `place-${active}` : undefined}
         aria-autocomplete="list"
         autoComplete="off"
+        enterKeyHint="search"
         placeholder="Search for a city"
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onFocus={() => { setActive(0); setOpen(true); }}
+        onBlur={() => setOpen(false)}
+        onChange={(event) => { setOpen(true); setText(event.target.value); }}
         onKeyDown={onKeyDown}
       />
-      {results?.length > 0 && (
-        <ul id="places" role="listbox" aria-label="Places">
-          {results.map((place, i) => (
-            <li
-              key={place.id}
-              id={`place-${place.id}`}
-              role="option"
-              aria-selected={i === active}
-              onMouseEnter={() => setActive(i)}
-              onClick={() => choose(place)}
-            >
-              {place.name}
-              <span>{[place.region, place.country].filter(Boolean).join(", ")}</span>
-            </li>
-          ))}
-        </ul>
+      {(list.length > 0 || message) && (
+        <div className="search-menu">
+          {!query && <p className="search-title">Saved cities</p>}
+          {message && <p role="status">{message}</p>}
+          <ul id="places" role="listbox" aria-label={query ? "Places" : "Saved cities"}>
+            {list.map((place, i) => (
+              <li
+                key={place.q}
+                id={`place-${i}`}
+                role="option"
+                aria-selected={i === active}
+                onMouseEnter={() => setActive(i)}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => choose(place)}
+              >
+                {place.name}
+                <span>{place.area}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {message && <p className="search-message" role="status">{message}</p>}
     </div>
   );
 }

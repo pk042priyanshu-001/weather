@@ -5,6 +5,7 @@ const PATHS = {
   play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />,
   pause: <path d="M8.5 6v12M15.5 6v12" strokeWidth="3" />,
   chevron: <path d="m7 10 5 5 5-5" />,
+  share: <><path d="M12 15V3.5M7.5 7.5 12 3l4.5 4.5" /><path d="M7 11H5.5v9.5h13V11H17" /></>,
   alert: <><path d="M12 4 3 19.5h18z" /><path d="M12 10v4.5M12 17v.2" /></>,
 };
 

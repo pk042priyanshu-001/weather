@@ -12,6 +12,7 @@ import { sceneFor } from "./lib/scene.js";
 import { read, write } from "./lib/storage.js";
 import { useForecast } from "./useForecast.js";
 
+const ShareDialog = lazy(() => import("./components/ShareDialog.jsx"));
 const WeatherMap = lazy(() => import("./components/WeatherMap.jsx"));
 
 const NEW_DELHI = { q: "id:1126581", name: "New Delhi" };
@@ -165,6 +166,7 @@ export default function App() {
 
 function Dashboard({ data, hours, hour, index, units, select, saved, setSaved, pick, pending }) {
   const now = useNow();
+  const [sharing, setSharing] = useState(false);
   const { location, current, days, alerts } = data;
   const offset = zoneOffset(location);
   const live = index === 0;
@@ -185,7 +187,13 @@ function Dashboard({ data, hours, hour, index, units, select, saved, setSaved, p
           <button className="round" aria-pressed={isSaved} aria-label={isSaved ? "Remove from saved cities" : "Save this city"} onClick={toggleSaved}>
             <Icon name="star" filled={isSaved} />
           </button>
+          <button className="share" onClick={() => setSharing(true)} aria-haspopup="dialog"><Icon name="share" />Share</button>
         </div>
+        {sharing && (
+          <Suspense fallback={null}>
+            <ShareDialog data={data} area={area} offset={offset} units={units} onClose={() => setSharing(false)} />
+          </Suspense>
+        )}
         <p>{area}</p>
         <p className="temp">{units.temp(hour.temp_c)}</p>
         <p className="condition"><WeatherIcon condition={hour.condition} day={hour.is_day === 1} size={36} />{hour.condition.text}</p>

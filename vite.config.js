@@ -16,7 +16,24 @@ const weatherApi = (key) => {
   return { name: "weather-api", configureServer: use, configurePreviewServer: use };
 };
 
+// Chat apps need full addresses in link previews. Netlify sets URL when building.
+const linkPreview = () => ({
+  name: "link-preview",
+  transformIndexHtml: () => {
+    const site = process.env.URL;
+    if (!site) return [];
+    const meta = (attrs) => ({ tag: "meta", attrs, injectTo: "head" });
+    return [
+      meta({ property: "og:url", content: `${site}/` }),
+      meta({ property: "og:image", content: `${site}/share.jpg` }),
+      meta({ property: "og:image:width", content: "1200" }),
+      meta({ property: "og:image:height", content: "630" }),
+      meta({ name: "twitter:card", content: "summary_large_image" }),
+    ];
+  },
+});
+
 export default defineConfig(({ mode }) => ({
   // No VITE_ prefix on the key, so Vite will not put it in the browser bundle.
-  plugins: [react(), weatherApi(loadEnv(mode, process.cwd(), "WEATHERAPI").WEATHERAPI_KEY)],
+  plugins: [react(), linkPreview(), weatherApi(loadEnv(mode, process.cwd(), "WEATHERAPI").WEATHERAPI_KEY)],
 }));

@@ -22,6 +22,10 @@ The key is only used by the serverless function in `netlify/functions`, so it ne
 - `server`: talks to WeatherAPI.com. Used by both the local server and the Netlify function.
 - `tests`: checks for the server and the forecast text.
 
+## Sharing
+
+`src/lib/card.js` draws the share picture in the browser. `netlify/edge-functions/preview.js` gives shared city links their own title and text in chat apps. The site address on both comes from wherever the site is hosted, so nothing needs changing if the domain changes.
+
 ## Weather stories
 
 Stories and photos come from [NASA Earth Observatory](https://science.nasa.gov/earth/earth-observatory/), which needs no key. `server/news.js` keeps only the weather ones. Local shows stories about the selected city's country and state, Global shows the newest from anywhere. NASA must stay credited as the source, and the site must not suggest that NASA endorses it.

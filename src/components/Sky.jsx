@@ -1,25 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { FRAGMENT, VERTEX } from "../lib/shader.js";
+import { createRenderer } from "../lib/renderer.js";
 
-const COLOURS = ["zenith", "horizon", "lit", "shade", "glow", "air"];
-const SCALARS = ["cloud", "rain", "snow", "fog", "haze", "night", "phase", "wind"];
 const MAX_PIXELS = 1_500_000;
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
-
-function compile(gl) {
-  const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-  return program;
-}
-
 const css = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(" ")})`;
 
 export default function Sky({ scene, moving }) {
@@ -29,23 +11,13 @@ export default function Sky({ scene, moving }) {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const gl = canvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "low-power" });
-    if (!gl) return setFailed(true);
-    let program;
+    let renderer;
     try {
-      program = compile(gl);
+      renderer = createRenderer(canvas);
     } catch (error) {
       console.error(error);
       return setFailed(true);
     }
-    gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.bindAttribLocation(program, 0, "a");
-    gl.vertexAttribPointer(gl.getAttribLocation(program, "a"), 2, gl.FLOAT, false, 0, 0);
-    const at = {};
-    const loc = (name) => (at[name] ??= gl.getUniformLocation(program, name));
 
     let frame = 0;
     let last = 0;
@@ -66,7 +38,6 @@ export default function Sky({ scene, moving }) {
       const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (w * h))) * quality;
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
-      gl.viewport(0, 0, canvas.width, canvas.height);
     };
 
     const draw = (now) => {
@@ -107,24 +78,14 @@ export default function Sky({ scene, moving }) {
 
       const scrolled = Math.min(window.scrollY / window.innerHeight, 1);
       const ground = dock / window.innerHeight - scrolled * 0.12;
-      const wide = window.innerWidth > 760;
-      const place = ([p, height, visible]) => [
-        wide ? 0.64 + p * 0.3 : 0.5 + p * 0.42,
-        ground + 0.03 + height * (0.86 - ground - 0.03),
-        visible,
-      ];
-
-      gl.uniform2f(loc("uRes"), canvas.width, canvas.height);
-      gl.uniform1f(loc("uT"), time);
-      gl.uniform1f(loc("uTravel"), travel);
-      gl.uniform1f(loc("uGround"), ground);
-      gl.uniform1f(loc("uFlash"), state.moving ? Math.exp(-(time - strike) * 4) * live.storm[0] * 0.8 : 0);
-      gl.uniform2f(loc("uBolt"), ...bolt);
-      for (const key of COLOURS) gl.uniform3f(loc(`u${cap(key)}`), ...live[key]);
-      for (const key of SCALARS) gl.uniform1f(loc(`u${cap(key)}`), live[key][0]);
-      gl.uniform3f(loc("uSun"), ...place(live.sun));
-      gl.uniform3f(loc("uMoon"), ...place(live.moon));
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      renderer.draw(live, {
+        time,
+        travel,
+        ground,
+        bolt,
+        flash: state.moving ? Math.exp(-(time - strike) * 4) * live.storm[0] * 0.8 : 0,
+        wide: window.innerWidth > 760,
+      });
 
       if ((state.moving || (settling && ease < 1)) && !document.hidden) queue();
     };

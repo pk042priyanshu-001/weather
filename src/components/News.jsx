@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { read, write } from "../lib/storage.js";
 
 const dateOf = (date) => new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -9,7 +10,14 @@ async function load(path) {
   return body;
 }
 
-export default function News() {
+const loaded = new Map(); // so switching back and forth is instant
+const NAMES = { "United States of America": "the United States", "United Kingdom": "the United Kingdom", Philippines: "the Philippines", Netherlands: "the Netherlands" };
+
+export default function News({ country, region }) {
+  const [scope, setScope] = useState(() => (read("news-scope", "local") === "global" ? "global" : "local"));
+  const local = scope === "local" && Boolean(country);
+  const path = local ? `/api/news?${new URLSearchParams({ country, region: region ?? "" })}` : "/api/news";
+  const place = NAMES[country] ?? country;
   const section = useRef(null);
   const [near, setNear] = useState(false);
   const [stories, setStories] = useState(null);
@@ -24,25 +32,52 @@ export default function News() {
     return () => watcher.disconnect();
   }, []);
 
-  const fetchStories = useCallback(() => {
-    setFailed(false);
-    load("/api/news").then(setStories, () => setFailed(true));
-  }, []);
+  const [attempt, setAttempt] = useState(0);
+  const fetchStories = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
-    if (near) fetchStories();
-  }, [near, fetchStories]);
+    if (!near) return;
+    let live = true;
+    setFailed(false);
+    setAll(false);
+    setStories(loaded.get(path) ?? null);
+    if (loaded.has(path)) return;
+    load(path).then(
+      (list) => {
+        loaded.set(path, list);
+        if (live) setStories(list);
+      },
+      () => live && setFailed(true),
+    );
+    return () => { live = false; };
+  }, [near, path, attempt]);
+  const choose = (next) => {
+    setScope(next);
+    write("news-scope", next);
+  };
 
   const shown = all ? stories : stories?.slice(0, 7);
   return (
     <section className="panel news" ref={section} aria-busy={!stories && !failed}>
-      <h2>Weather stories around the world</h2>
+      <div className="news-head">
+        <h2>{local ? `Weather stories in and around ${place}` : "Weather stories around the world"}</h2>
+        <div className="segments" role="group" aria-label="Which stories to show">
+          <button aria-pressed={scope === "local"} onClick={() => choose("local")}>Local</button>
+          <button aria-pressed={scope === "global"} onClick={() => choose("global")}>Global</button>
+        </div>
+      </div>
       {failed && (
         <div className="news-failed" role="alert">
           <p>The stories could not load right now.</p>
           <button onClick={fetchStories}>Try again</button>
         </div>
       )}
-      {!failed && (
+      {stories?.length === 0 && (
+        <div className="news-failed" role="status">
+          <p>NASA has no weather stories about {place} yet.</p>
+          <button onClick={() => choose("global")}>See global stories</button>
+        </div>
+      )}
+      {!failed && stories?.length !== 0 && (
         <ol>
           {(shown ?? Array(7).fill(null)).map((s, i) => (
             <li key={s?.id ?? i}>

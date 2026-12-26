@@ -9,7 +9,7 @@ export default async (request) => {
           // Visitors asking for the same thing share one answer for 10 minutes,
           // which keeps the site fast and the WeatherAPI quota low.
           "Netlify-CDN-Cache-Control": "public, durable, max-age=600",
-          "Netlify-Vary": "query=q|id",
+          "Netlify-Vary": "query=q|id|country|region",
         }
       : { "Cache-Control": "no-store" };
   return Response.json(body, { status, headers });

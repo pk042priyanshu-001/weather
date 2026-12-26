@@ -90,7 +90,7 @@ const forecast = (q, key) =>
 export async function handle(url, key) {
   const q = (url.searchParams.get("q") ?? "").trim();
   try {
-    if (url.pathname === "/api/news") return { status: 200, body: await news() };
+    if (url.pathname === "/api/news") return { status: 200, body: await news(url.searchParams.get("country") ?? "", url.searchParams.get("region") ?? "") };
     if (url.pathname === "/api/story") return { status: 200, body: await story(url.searchParams.get("id") ?? "") };
     if (!key) throw new ApiError(500, "WEATHERAPI_KEY is not set. Add it to .env and restart.");
     if (url.pathname === "/api/search") {

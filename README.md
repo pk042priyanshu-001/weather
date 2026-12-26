@@ -24,7 +24,7 @@ The key is only used by the serverless function in `netlify/functions`, so it ne
 
 ## Weather stories
 
-Stories and photos come from [NASA Earth Observatory](https://science.nasa.gov/earth/earth-observatory/), which needs no key. `server/news.js` keeps only the weather ones. NASA must stay credited as the source, and the site must not suggest that NASA endorses it.
+Stories and photos come from [NASA Earth Observatory](https://science.nasa.gov/earth/earth-observatory/), which needs no key. `server/news.js` keeps only the weather ones. Local shows stories about the selected city's country and state, Global shows the newest from anywhere. NASA must stay credited as the source, and the site must not suggest that NASA endorses it.
 
 ## Map borders
 

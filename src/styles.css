@@ -172,6 +172,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .ground { stroke: var(--line); stroke-width: 1.5; }
 .sun circle { fill: var(--sun); }
 
+.news-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
+.news-head h2 { margin: 0; }
+.news-head .segments { width: auto; }
+.news-head .segments button { min-width: 5.5rem; }
 .news ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem 1rem; }
 .news li:first-child { grid-column: 1 / -1; }
 .news li button {

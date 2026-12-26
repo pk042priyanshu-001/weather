@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readStory, topicOf } from "../server/news.js";
+import { mentions, readStory, topicOf } from "../server/news.js";
 import { handle } from "../server/weather.js";
 
 const post = (over = {}) => ({
@@ -48,4 +48,24 @@ test("news works without a weather key, and only serves Earth Observatory storie
   fetch.mock.mockImplementation(async () => reply(post({ "science-org": [19791] })));
   assert.equal((await ask("story?id=99")).status, 404);
   assert.equal((await ask("story?id=../users")).status, 400);
+});
+
+test("place names match whole words, and the Indian Ocean is not India", () => {
+  assert.ok(mentions("Heat waves strike India", ["India"]));
+  assert.ok(mentions("The Indian coast", ["India"]));
+  assert.ok(mentions("Snow in the U.S. Midwest", ["U.S."]));
+  assert.ok(!mentions("Cyclones over the Indian Ocean", ["India"]));
+  assert.ok(!mentions("Floods in Indiana", ["India"]));
+  assert.ok(!mentions("Nigeria floods", ["Niger"]));
+});
+
+test("local news prefers stories that name the place, newest first", async (t) => {
+  const at = (id, date, title) => post({ id, date_gmt: date, title: { rendered: title }, excerpt: { rendered: "" } });
+  t.mock.method(globalThis, "fetch", async () => reply([
+    at(1, "2024-01-01T00:00:00", "Peru floods"), at(2, "2025-01-01T00:00:00", "Peru storm"), at(3, "2026-01-01T00:00:00", "Elsewhere"),
+    at(4, "2023-01-01T00:00:00", "Peru rain"), at(5, "2022-01-01T00:00:00", "Peru snow"),
+  ]));
+  const get = (query) => handle(new URL(`http://x/api/news?${query}`), "");
+  assert.deepEqual((await get("country=Peru&region=Lima")).body.map((s) => s.id), [2, 1, 4, 5]);
+  assert.equal((await get("country=%3Cscript%3E")).status, 400);
 });

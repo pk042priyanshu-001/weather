@@ -86,18 +86,47 @@ async function ask(url) {
   throw new ApiError(502, "The stories could not load right now.");
 }
 
-export const news = () =>
-  cached("news", 30 * 60_000, async () => {
-    const fields = "id,date_gmt,link,title,excerpt,class_list,featured_image_url";
-    const posts = await ask(`${API}?science-org=${EARTH_OBSERVATORY}&per_page=60&_fields=${fields}`);
-    return posts.map(summary).filter((s) => s.topic && s.image).slice(0, 13);
+const LIST = "id,date_gmt,link,title,excerpt,class_list,featured_image_url";
+const list = (params) =>
+  ask(`${API}?${new URLSearchParams({ "science-org": EARTH_OBSERVATORY, orderby: "date", _fields: LIST, ...params })}`);
+const usable = (posts) => posts.map(summary).filter((s) => s.topic && s.image);
+
+// Names NASA uses that differ from WeatherAPI's.
+const ALSO = {
+  "United States of America": ["United States", "U.S.", "America"],
+  "United Kingdom": ["United Kingdom", "U.K.", "Britain", "England", "Scotland", "Wales"],
+};
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function mentions(text, names) {
+  // "Indian Ocean" is not India.
+  const clean = text.replace(/\b(Indian Ocean|Gulf of Mexico|Sea of Japan)\b/g, " ");
+  return names.some((n) => new RegExp(`(^|[^\\p{L}])${escape(n)}(n|an|ian|ese|i)?(?![\\p{L}])`, "u").test(clean));
+}
+
+const world = () => cached("news", 30 * 60_000, async () => usable(await list({ per_page: 60 })).slice(0, 13));
+
+const local = (country, region) =>
+  cached(`news:${country}:${region}`, 3 * 60 * 60_000, async () => {
+    const names = ALSO[country] ?? [country];
+    const searches = [names[0], region].filter(Boolean).map((search) => list({ search, per_page: 50 }));
+    const found = [...new Map(usable((await Promise.all(searches)).flat()).map((s) => [s.id, s])).values()];
+    // Best: named in the headline or summary. If there are few, add stories
+    // that mention the country further down.
+    const about = found.filter((s) => mentions(`${s.title}. ${s.text}`, [...names, region].filter(Boolean)));
+    const rest = found.filter((s) => !about.includes(s)).slice(0, Math.max(0, 4 - about.length));
+    return [...about, ...rest].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 13);
   });
+
+export async function news(country = "", region = "") {
+  if (!country) return world();
+  if (![country, region].every((name) => /^[\p{L}\p{M} .,'’()&-]{0,60}$/u.test(name))) throw new ApiError(400, "That place name is not valid.");
+  return local(country, region);
+}
 
 export const story = async (id) => {
   if (!/^\d{1,10}$/.test(id)) throw new ApiError(400, "That story does not exist.");
   return cached(`story:${id}`, 6 * 60 * 60_000, async () => {
-    const fields = "id,date_gmt,link,title,excerpt,class_list,featured_image_url,content,science-org";
-    const post = await ask(`${API}/${id}?_fields=${fields}`);
+    const post = await ask(`${API}/${id}?_fields=${LIST},content,science-org`);
     if (!post["science-org"]?.includes(EARTH_OBSERVATORY)) throw new ApiError(404, "That story does not exist.");
     return readStory(post);
   });

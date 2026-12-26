@@ -145,7 +145,7 @@ export default function App() {
         )}
         {data && (
           <ErrorBoundary message="The weather stories could not be shown.">
-            <News />
+            <News country={data.location.country} region={data.location.region} />
           </ErrorBoundary>
         )}
       </main>

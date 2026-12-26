@@ -3,6 +3,7 @@ import Dock from "./components/Dock.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import { Icon, WeatherIcon } from "./components/Icons.jsx";
 import { AirQuality, Alerts, Conditions, Days, Hourly, SunMoon } from "./components/Panels.jsx";
+import News from "./components/News.jsx";
 import Search from "./components/Search.jsx";
 import Sky from "./components/Sky.jsx";
 import { outlook, timeline } from "./lib/forecast.js";
@@ -141,6 +142,11 @@ export default function App() {
           />
         ) : (
           !error && <Skeleton />
+        )}
+        {data && (
+          <ErrorBoundary message="The weather stories could not be shown.">
+            <News />
+          </ErrorBoundary>
         )}
       </main>
       <footer>

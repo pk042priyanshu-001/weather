@@ -22,6 +22,10 @@ The key is only used by the serverless function in `netlify/functions`, so it ne
 - `server`: talks to WeatherAPI.com. Used by both the local server and the Netlify function.
 - `tests`: checks for the server and the forecast text.
 
+## Weather stories
+
+Stories and photos come from [NASA Earth Observatory](https://science.nasa.gov/earth/earth-observatory/), which needs no key. `server/news.js` keeps only the weather ones. NASA must stay credited as the source, and the site must not suggest that NASA endorses it.
+
 ## Map borders
 
 The map shows India's borders as India claims them, including all of Jammu and Kashmir, Ladakh and Arunachal Pradesh. The base map is drawn from files in `public/map`:

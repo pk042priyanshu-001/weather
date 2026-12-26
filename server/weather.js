@@ -1,10 +1,11 @@
 // Talks to WeatherAPI.com. Runs only on the server (Vite dev server or a
 // Netlify function), so the API key never reaches the browser.
 import { withIndianBorders } from "./india-borders.js";
+import { news, story } from "./news.js";
+import { ApiError, cached, fetchQuickly } from "./shared.js";
 
 const BASE = "https://api.weatherapi.com/v1";
 const TTL = { forecast: 10 * 60_000, search: 24 * 60 * 60_000 };
-const cache = new Map();
 
 const pick = (source, keys) =>
   Object.fromEntries(keys.filter((k) => source?.[k] !== undefined).map((k) => [k, source[k]]));
@@ -33,43 +34,6 @@ const slim = (d) => ({
   ),
 });
 
-class ApiError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-// WeatherAPI usually answers in about a second but sometimes stalls or fails
-// for a moment. Ask a second time when that happens and use the first good reply.
-async function fetchQuickly(url) {
-  const stop = new AbortController();
-  const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(9_000)]);
-  const load = async () => {
-    const res = await fetch(url, { signal });
-    const body = await res.json();
-    if (res.status >= 500) throw new Error(`WeatherAPI replied ${res.status}`);
-    return { ok: res.ok, body };
-  };
-  let timer;
-  const first = load();
-  const second = new Promise((resolve, reject) => {
-    const again = () => load().then(resolve, reject);
-    timer = setTimeout(again, 2_200);
-    first.catch(() => {
-      clearTimeout(timer);
-      if (signal.aborted) reject(signal.reason);
-      else timer = setTimeout(again, 250);
-    });
-  });
-  try {
-    return await Promise.any([first, second]);
-  } finally {
-    clearTimeout(timer);
-    stop.abort();
-  }
-}
-
 async function call(path, params, key) {
   let res;
   try {
@@ -84,18 +48,6 @@ async function call(path, params, key) {
   if (code === 2007) throw new ApiError(429, "This month's weather requests are used up.");
   if ([1002, 2006, 2008, 2009].includes(code)) throw new ApiError(502, "The WeatherAPI key was rejected.");
   throw new ApiError(502, "The weather service had a problem. Try again in a moment.");
-}
-
-// Keeps the promise, not just the answer, so people asking for the same city
-// at the same moment share one request.
-function cached(id, ttl, load) {
-  const hit = cache.get(id);
-  if (hit && Date.now() - hit.at < ttl) return hit.value;
-  const entry = { at: Date.now(), value: load() };
-  entry.value.catch(() => cache.get(id) === entry && cache.delete(id));
-  if (cache.size > 300) cache.delete(cache.keys().next().value);
-  cache.set(id, entry);
-  return entry.value;
 }
 
 const search = (q, key) =>
@@ -138,6 +90,8 @@ const forecast = (q, key) =>
 export async function handle(url, key) {
   const q = (url.searchParams.get("q") ?? "").trim();
   try {
+    if (url.pathname === "/api/news") return { status: 200, body: await news() };
+    if (url.pathname === "/api/story") return { status: 200, body: await story(url.searchParams.get("id") ?? "") };
     if (!key) throw new ApiError(500, "WEATHERAPI_KEY is not set. Add it to .env and restart.");
     if (url.pathname === "/api/search") {
       if (q.length < 2 || q.length > 80) throw new ApiError(400, "Type at least two letters.");

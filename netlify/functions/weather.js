@@ -6,16 +6,16 @@ export default async (request) => {
     status === 200
       ? {
           "Cache-Control": "public, max-age=60",
-          // Visitors asking for the same city share one answer for 10 minutes,
+          // Visitors asking for the same thing share one answer for 10 minutes,
           // which keeps the site fast and the WeatherAPI quota low.
           "Netlify-CDN-Cache-Control": "public, durable, max-age=600",
-          "Netlify-Vary": "query=q",
+          "Netlify-Vary": "query=q|id",
         }
       : { "Cache-Control": "no-store" };
   return Response.json(body, { status, headers });
 };
 
 export const config = {
-  path: ["/api/forecast", "/api/search"],
+  path: ["/api/forecast", "/api/search", "/api/news", "/api/story"],
   rateLimit: { windowLimit: 90, windowSize: 60, aggregateBy: ["ip", "domain"] },
 };

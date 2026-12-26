@@ -1,70 +1,26 @@
-# Getting Started with Create React App
+# Pritiyar Weather
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Live weather for any city, over an animated sky that matches the real conditions and time of day there. Built with React and Vite, using data from [WeatherAPI.com](https://www.weatherapi.com/).
 
-## Available Scripts
+## Run it locally
 
-In the project directory, you can run:
+1. Copy `.env.example` to `.env` and add your WeatherAPI.com key.
+2. Run `npm install`, then `npm run dev`.
 
-### `npm start`
+## Host it on Netlify
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+1. Import this repository in Netlify. The build settings come from `netlify.toml`.
+2. Add an environment variable named `WEATHERAPI_KEY` with your key.
+3. Deploy.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+The key is only used by the serverless function in `netlify/functions`, so it never reaches the browser. Dragging the `dist` folder into Netlify will not work, because that leaves the function out.
 
-### `npm test`
+## Map borders
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+The map shows India's borders as India claims them, including all of Jammu and Kashmir, Ladakh and Arunachal Pradesh. The base map is drawn from files in `public/map`:
 
-### `npm run build`
+- `countries.json`: [Natural Earth](https://www.naturalearthdata.com/) 1:10m countries, India point-of-view edition (`ne_10m_admin_0_countries_ind`), simplified. Public domain.
+- `india-states.json`: state lines from [DataMeet](https://github.com/datameet/maps), simplified. CC BY 4.0.
+- `cities.json`: Natural Earth populated places. Public domain.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Do not swap in OpenStreetMap or similar tiles without checking their borders. These files are not certified by the Survey of India.

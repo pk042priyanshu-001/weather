@@ -1,13 +1,14 @@
 import { useMemo } from "react";
 import { dayText, hourText } from "../lib/format.js";
 import { wetChance } from "../lib/forecast.js";
+import { conditionText, t } from "../lib/i18n.js";
 import { Icon } from "./Icons.jsx";
 
 // The one time control. It moves the sky, every reading and the map.
 export default function Dock({ hours, offset, selected, onSelect, playing, onPlay, units }) {
   const last = hours.length - 1;
   const hour = hours[selected];
-  const when = selected === 0 ? "Now" : `${dayText(hour.time_epoch, offset)} ${hourText(hour.time_epoch, offset)}`;
+  const when = selected === 0 ? t("Now") : `${dayText(hour.time_epoch, offset)} ${hourText(hour.time_epoch, offset)}`;
 
   const { line, area, wet, days } = useMemo(() => {
     const temps = hours.map((h) => h.temp_c);
@@ -24,13 +25,13 @@ export default function Dock({ hours, offset, selected, onSelect, playing, onPla
   const at = (i) => `${(i / Math.max(last, 1)) * 100}%`;
 
   return (
-    <div className="dock" role="group" aria-label="Forecast time">
-      <button className="round" onClick={onPlay} aria-label={playing ? "Pause forecast" : "Play forecast"}>
+    <div className="dock" role="group" aria-label={t("Forecast time")}>
+      <button className="round" onClick={onPlay} aria-label={playing ? t("Pause forecast") : t("Play forecast")}>
         <Icon name={playing ? "pause" : "play"} />
       </button>
       <p className="dock-now">
         <strong>{when}</strong>
-        <span>{units.temp(hour.temp_c)}, {wetChance(hour)}% rain</span>
+        <span>{units.temp(hour.temp_c)}, {t("{n}% rain", { n: wetChance(hour) })}</span>
       </p>
       <div className="track">
         <div className="track-inner" aria-hidden="true">
@@ -51,12 +52,12 @@ export default function Dock({ hours, offset, selected, onSelect, playing, onPla
           min="0"
           max={last}
           value={selected}
-          aria-label="Forecast hour"
-          aria-valuetext={`${when}, ${units.temp(hour.temp_c)}, ${hour.condition.text}`}
+          aria-label={t("Forecast hour")}
+          aria-valuetext={`${when}, ${units.temp(hour.temp_c)}, ${conditionText(hour.condition, hour.is_day === 1)}`}
           onChange={(event) => onSelect(Number(event.target.value))}
         />
       </div>
-      <button className="dock-reset" onClick={() => onSelect(0)} disabled={selected === 0}>Now</button>
+      <button className="dock-reset" onClick={() => onSelect(0)} disabled={selected === 0}>{t("Now")}</button>
     </div>
   );
 }

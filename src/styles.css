@@ -18,7 +18,7 @@ body {
   min-height: 100dvh;
   background: #0b1424;
   color: var(--text);
-  font: 400 1rem/1.5 "Hanken Grotesk Variable", system-ui, sans-serif;
+  font: 400 1rem/1.5 "Hanken Grotesk Variable", "Poppins", system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 ol, ul { list-style: none; }
@@ -57,6 +57,11 @@ header { position: relative; z-index: 20; display: flex; align-items: center; ga
 .locate { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
 .unit { display: flex; align-items: center; gap: 0.625rem; }
 .unit span { color: rgb(255 255 255 / 0.68); }
+/* Hindi letters are taller and their top line must stay joined. */
+:lang(hi) :is(h1, h2, .band, .hour) { line-height: 1.4; }
+:lang(hi) .map-name.country { letter-spacing: 0; }
+/* The phone's own font, so English visitors do not download the Hindi one. */
+:lang(en) .lang { font-family: "Hanken Grotesk Variable", system-ui, sans-serif; }
 .unit .on { color: var(--sun); font-weight: 600; }
 
 .search { position: relative; width: min(24rem, 40vw); }
@@ -275,7 +280,8 @@ footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 }
 @media (max-width: 640px) {
   header { flex-wrap: wrap; }
-  .search { order: 3; width: 100%; }
+  .search { order: 3; flex: 1 1 calc(100% - 7rem); width: auto; }
+  .lang { order: 4; }
   .locate { width: 44px; padding: 0; justify-content: center; }
   .locate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .hero { min-height: calc(100dvh - var(--dock) - 17.5rem); padding-block: 1rem; }

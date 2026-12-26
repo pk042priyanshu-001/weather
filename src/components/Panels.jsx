@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AIR, uvName, wetChance } from "../lib/forecast.js";
-import { dayText, hourText } from "../lib/format.js";
+import { dayText, hourText, readClock, skyTime, windFrom } from "../lib/format.js";
+import { conditionText, t } from "../lib/i18n.js";
 import { Icon, WeatherIcon } from "./Icons.jsx";
 
 export function Hourly({ hours, offset, selected, onSelect, units }) {
@@ -11,10 +12,10 @@ export function Hourly({ hours, offset, selected, onSelect, units }) {
     list.current.scrollTo({ left, behavior: "smooth" });
   }, [selected]);
   return (
-    <section className="panel hourly" aria-label="Hourly forecast">
+    <section className="panel hourly" aria-label={t("Hourly forecast")}>
       <ol ref={list}>
         {hours.map((h, i) => {
-          const time = i === 0 ? "Now" : hourText(h.time_epoch, offset);
+          const time = i === 0 ? t("Now") : hourText(h.time_epoch, offset, true);
           const newDay = i > 0 && dayText(h.time_epoch, offset) !== dayText(hours[i - 1].time_epoch, offset);
           return (
             <li key={h.time_epoch} className={newDay ? "new-day" : undefined}>
@@ -38,7 +39,7 @@ export function Days({ days, units }) {
   const span = Math.max(...days.map((d) => d.maxtemp_c)) - low || 1;
   return (
     <section className="panel days">
-      <h2>Next {days.length} days</h2>
+      <h2>{t("Next {n} days", { n: days.length })}</h2>
       <ol>
         {days.map((d, i) => {
           const noon = Date.parse(`${d.date}T12:00:00Z`) / 1000;
@@ -46,7 +47,7 @@ export function Days({ days, units }) {
           return (
             <li key={d.date}>
               <button aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : d.date)}>
-                <span className="day">{i === 0 ? "Today" : dayText(noon, 0)}{i > 6 && <small> {Number(d.date.slice(8))}</small>}</span>
+                <span className="day">{i === 0 ? t("Today") : dayText(noon, 0)}{i > 6 && <small> {Number(d.date.slice(8))}</small>}</span>
                 <WeatherIcon condition={d.condition} size={30} label />
                 <span className="rain">{Math.max(d.daily_chance_of_rain, d.daily_chance_of_snow)}%</span>
                 <span className="low">{units.temp(d.mintemp_c)}</span>
@@ -58,13 +59,13 @@ export function Days({ days, units }) {
               </button>
               {isOpen && (
                 <dl>
-                  <div className="full"><dt>Conditions</dt><dd>{d.condition.text}</dd></div>
-                  <div><dt>Rain</dt><dd>{units.rain(d.totalprecip_mm)}</dd></div>
-                  <div><dt>Peak UV</dt><dd>{Math.round(d.uv)}, {uvName(Math.round(d.uv)).toLowerCase()}</dd></div>
-                  <div><dt>Strongest wind</dt><dd>{units.speed(d.maxwind_kph)}</dd></div>
-                  <div><dt>Humidity</dt><dd>{d.avghumidity}%</dd></div>
-                  <div><dt>Sunrise</dt><dd>{d.astro.sunrise.replace(/^0/, "")}</dd></div>
-                  <div><dt>Sunset</dt><dd>{d.astro.sunset.replace(/^0/, "")}</dd></div>
+                  <div className="full"><dt>{t("Conditions")}</dt><dd>{conditionText(d.condition)}</dd></div>
+                  <div><dt>{t("Rain")}</dt><dd>{units.rain(d.totalprecip_mm)}</dd></div>
+                  <div><dt>{t("Peak UV")}</dt><dd>{Math.round(d.uv)}, {t(uvName(Math.round(d.uv))).toLowerCase()}</dd></div>
+                  <div><dt>{t("Strongest wind")}</dt><dd>{units.speed(d.maxwind_kph)}</dd></div>
+                  <div><dt>{t("Humidity")}</dt><dd>{d.avghumidity}%</dd></div>
+                  <div><dt>{t("Sunrise")}</dt><dd>{skyTime(d.astro.sunrise)}</dd></div>
+                  <div><dt>{t("Sunset")}</dt><dd>{skyTime(d.astro.sunset)}</dd></div>
                 </dl>
               )}
             </li>
@@ -81,28 +82,31 @@ const Scale = ({ value, className = "" }) => (
   </span>
 );
 
+// Short forms for the small compass.
+const COMPASS = { उत्तर: "उ", पूर्व: "पू", दक्षिण: "द", पश्चिम: "प" };
+
 export function Conditions({ hour, when, units }) {
   const uv = Math.round(hour.uv);
   return (
     <section className="panel conditions">
-      <h2>Conditions <span>{when}</span></h2>
+      <h2>{t("Conditions")} <span>{when}</span></h2>
       <div className="readings">
         <div className="wind">
           <svg viewBox="0 0 100 100" aria-hidden="true">
             <circle cx="50" cy="50" r="46" />
             {[...Array(24)].map((_, i) => <path key={i} d={`M50 ${i % 6 ? 7 : 5}V${i % 6 ? 10 : 13}`} transform={`rotate(${i * 15} 50 50)`} />)}
-            <text x="50" y="26">N</text><text x="80" y="54">E</text><text x="50" y="82">S</text><text x="20" y="54">W</text>
+            {[["N", 50, 26], ["E", 80, 54], ["S", 50, 82], ["W", 20, 54]].map(([side, x, y]) => <text key={side} x={x} y={y}>{COMPASS[t(side)] ?? side}</text>)}
             {/* The arrow points the way the wind is blowing. */}
             <g className="needle" style={{ transform: `rotate(${hour.wind_degree + 180}deg)` }}><path d="M50 12l5.5 13h-11zM50 25v14M50 61v20" /></g>
           </svg>
-          <dl><dt>Wind</dt><dd>{units.speed(hour.wind_kph)}</dd><dd className="note">From {hour.wind_dir}, gusts {units.speed(hour.gust_kph)}</dd></dl>
+          <dl><dt>{t("Wind")}</dt><dd>{units.speed(hour.wind_kph)}</dd><dd className="note">{t("From {direction}, gusts {speed}", { direction: windFrom(hour.wind_dir), speed: units.speed(hour.gust_kph) })}</dd></dl>
         </div>
-        <dl><dt>Feels like</dt><dd>{units.temp(hour.feelslike_c)}</dd><dd className="note">Actual {units.temp(hour.temp_c)}</dd></dl>
-        <dl><dt>UV index</dt><dd>{uv}, {uvName(uv).toLowerCase()}</dd><dd><Scale value={uv / 11} className="uv" /></dd></dl>
-        <dl><dt>Humidity</dt><dd>{hour.humidity}%</dd><dd className="note">Dew point {units.temp(hour.dewpoint_c)}</dd></dl>
-        <dl><dt>Rain</dt><dd>{units.rain(hour.precip_mm)}</dd><dd className="note">{wetChance(hour)}% chance</dd></dl>
-        <dl><dt>Visibility</dt><dd>{units.distance(hour.vis_km)}</dd><dd className="note">{hour.cloud}% cloud</dd></dl>
-        <dl><dt>Pressure</dt><dd>{units.pressure(hour.pressure_mb)}</dd><dd className="note">At sea level</dd></dl>
+        <dl><dt>{t("Feels like")}</dt><dd>{units.temp(hour.feelslike_c)}</dd><dd className="note">{t("Actual {temp}", { temp: units.temp(hour.temp_c) })}</dd></dl>
+        <dl><dt>{t("UV index")}</dt><dd>{uv}, {t(uvName(uv)).toLowerCase()}</dd><dd><Scale value={uv / 11} className="uv" /></dd></dl>
+        <dl><dt>{t("Humidity")}</dt><dd>{hour.humidity}%</dd><dd className="note">{t("Dew point {temp}", { temp: units.temp(hour.dewpoint_c) })}</dd></dl>
+        <dl><dt>{t("Rain")}</dt><dd>{units.rain(hour.precip_mm)}</dd><dd className="note">{t("{n}% chance", { n: wetChance(hour) })}</dd></dl>
+        <dl><dt>{t("Visibility")}</dt><dd>{units.distance(hour.vis_km)}</dd><dd className="note">{t("{n}% cloud", { n: hour.cloud })}</dd></dl>
+        <dl><dt>{t("Pressure")}</dt><dd>{units.pressure(hour.pressure_mb)}</dd><dd className="note">{t("At sea level")}</dd></dl>
       </div>
     </section>
   );
@@ -116,50 +120,45 @@ export function AirQuality({ air, when }) {
   if (!band) return null;
   return (
     <section className="panel air">
-      <h2>Air quality <span>{when}</span></h2>
-      <p className="band"><i style={{ background: band.colour }} />{band.name}</p>
+      <h2>{t("Air quality")} <span>{when}</span></h2>
+      <p className="band"><i style={{ background: band.colour }} />{t(band.name)}</p>
       <div className="bands" aria-hidden="true">
         {AIR.map((b) => <span key={b.name} style={{ background: b.colour, opacity: b === band ? 1 : 0.28 }} />)}
       </div>
       <dl>
         {POLLUTANTS.filter(([key]) => air[key] !== undefined).map(([key, name]) => (
-          <div key={key}><dt>{name}</dt><dd>{Math.round(air[key])}</dd></div>
+          <div key={key}><dt>{t(name)}</dt><dd>{Math.round(air[key])}</dd></div>
         ))}
       </dl>
-      <p className="hint">US EPA scale. Amounts in µg/m³.</p>
+      <p className="hint">{t("US EPA scale. Amounts in µg/m³.")}</p>
     </section>
   );
 }
 
-const minutes = (text) => {
-  const m = /(\d+):(\d+) (AM|PM)/.exec(text ?? "");
-  return m ? (m[1] % 12) * 60 + Number(m[2]) + (m[3] === "PM" ? 720 : 0) : null;
-};
 export function SunMoon({ astro, localMinutes }) {
-  const [rise, set] = [minutes(astro.sunrise), minutes(astro.sunset)];
+  const [rise, set] = [readClock(astro.sunrise), readClock(astro.sunset)];
   const known = rise !== null && set !== null && set > rise;
-  const t = known ? (localMinutes - rise) / (set - rise) : -1;
-  const up = t >= 0 && t <= 1;
-  const angle = Math.PI * (1 - t);
+  const along = known ? (localMinutes - rise) / (set - rise) : -1;
+  const up = along >= 0 && along <= 1;
+  const angle = Math.PI * (1 - along);
   const length = known ? set - rise : 0;
-  const tidy = (text) => text.replace(/^0/, "");
   return (
     <section className="panel sun">
-      <h2>Sun and moon</h2>
+      <h2>{t("Sun and moon")}</h2>
       <div className="sun-body">
       <svg viewBox="0 0 200 104" aria-hidden="true">
         <path d="M10 96A90 86 0 0 1 190 96" className="arc" pathLength="100" />
-        {up && <path d="M10 96A90 86 0 0 1 190 96" className="arc done" pathLength="100" strokeDasharray={`${t * 100} 200`} />}
+        {up && <path d="M10 96A90 86 0 0 1 190 96" className="arc done" pathLength="100" strokeDasharray={`${along * 100} 200`} />}
         <path d="M0 96H200" className="ground" />
         {up && <circle cx={100 + 90 * Math.cos(angle)} cy={96 - 86 * Math.sin(angle)} r="7" />}
       </svg>
       <dl>
-        <div><dt>Sunrise</dt><dd>{tidy(astro.sunrise)}</dd></div>
-        <div><dt>Sunset</dt><dd>{tidy(astro.sunset)}</dd></div>
-        {known && <div><dt>Daylight</dt><dd>{Math.floor(length / 60)} h {length % 60} min</dd></div>}
-        <div><dt>Moon</dt><dd>{astro.moon_phase}, {astro.moon_illumination}% lit</dd></div>
-        <div><dt>Moonrise</dt><dd>{tidy(astro.moonrise)}</dd></div>
-        <div><dt>Moonset</dt><dd>{tidy(astro.moonset)}</dd></div>
+        <div><dt>{t("Sunrise")}</dt><dd>{skyTime(astro.sunrise)}</dd></div>
+        <div><dt>{t("Sunset")}</dt><dd>{skyTime(astro.sunset)}</dd></div>
+        {known && <div><dt>{t("Daylight")}</dt><dd>{t("{h} h {m} min", { h: Math.floor(length / 60), m: length % 60 })}</dd></div>}
+        <div><dt>{t("Moon")}</dt><dd>{t("{phase}, {n}% lit", { phase: t(astro.moon_phase), n: astro.moon_illumination })}</dd></div>
+        <div><dt>{t("Moonrise")}</dt><dd>{skyTime(astro.moonrise)}</dd></div>
+        <div><dt>{t("Moonset")}</dt><dd>{skyTime(astro.moonset)}</dd></div>
       </dl>
       </div>
     </section>

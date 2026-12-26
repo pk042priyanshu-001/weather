@@ -1,4 +1,5 @@
 import { dayText, hourText } from "./format.js";
+import { t } from "./i18n.js";
 
 export const TIMELINE_HOURS = 72;
 
@@ -17,18 +18,21 @@ export { wetChance };
 
 export function outlook(hours, offset) {
   const next = hours.slice(0, 48);
-  const falling = (h) => ((h.chance_of_snow ?? 0) > (h.chance_of_rain ?? 0) ? "Snow" : "Rain");
+  const falling = (h) => ((h.chance_of_snow ?? 0) > (h.chance_of_rain ?? 0) ? t("Snow") : t("Rain"));
   const first = next.findIndex(isWet);
-  if (first === -1) return `No rain expected in the next ${next.length} hours.`;
+  if (first === -1) return t("No rain expected in the next {n} hours.", { n: next.length });
   const kind = falling(next[first]);
   const when = (h) => {
     const today = dayText(next[0].time_epoch, offset);
     const day = dayText(h.time_epoch, offset);
-    return `${hourText(h.time_epoch, offset)}${day === today ? "" : ` on ${dayText(h.time_epoch, offset, "long")}`}`;
+    const time = hourText(h.time_epoch, offset);
+    return day === today ? time : t("{time} on {day}", { time, day: dayText(h.time_epoch, offset, "long") });
   };
-  if (first > 0) return `${kind} likely from ${when(next[first])}.`;
+  if (first > 0) return t("{kind} likely from {when}.", { kind, when: when(next[first]) });
   const dry = next.findIndex((h) => !isWet(h));
-  return dry === -1 ? `${kind} likely for the next ${next.length} hours.` : `${kind} likely until ${when(next[dry])}.`;
+  return dry === -1
+    ? t("{kind} likely for the next {n} hours.", { kind, n: next.length })
+    : t("{kind} likely until {when}.", { kind, when: when(next[dry]) });
 }
 
 export const AIR = [

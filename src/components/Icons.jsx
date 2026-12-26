@@ -1,3 +1,5 @@
+import { conditionText } from "../lib/i18n.js";
+
 const PATHS = {
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
   locate: <><circle cx="12" cy="12" r="6" /><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" /></>,
@@ -54,7 +56,7 @@ const flakes = (
 
 export function WeatherIcon({ condition, day = true, size = 32, label = false }) {
   const kind = kindOf(condition.code);
-  const name = label ? { role: "img", "aria-label": condition.text } : { "aria-hidden": true };
+  const name = label ? { role: "img", "aria-label": conditionText(condition, day) } : { "aria-hidden": true };
   const body = day ? <Sun cx={21} cy={10} r={4.5} /> : <Moon x={9} y={-3} s={0.72} />;
   return (
     <svg className="weather-icon" viewBox="0 0 32 32" width={size} height={size} fill="none" {...name}>

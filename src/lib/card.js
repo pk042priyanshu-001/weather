@@ -1,4 +1,5 @@
 import { clockText, dateText } from "./format.js";
+import { conditionText, placeName, t } from "./i18n.js";
 import { createRenderer } from "./renderer.js";
 import { sceneFor } from "./scene.js";
 import { cardFacts } from "./share.js";
@@ -6,7 +7,7 @@ import { cardFacts } from "./share.js";
 export const CARD = { width: 1080, height: 1350 };
 const EDGE = 72;
 const PANEL = 790;
-const FONT = '"Hanken Grotesk Variable", system-ui, sans-serif';
+const FONT = '"Hanken Grotesk Variable", "Poppins", system-ui, sans-serif';
 
 const loadImage = (src) =>
   new Promise((resolve, reject) => {
@@ -41,7 +42,7 @@ export async function drawCard(canvas, { data, area, offset, units, icon, site }
   const { location, current, days } = data;
   Object.assign(canvas, CARD);
   const ctx = canvas.getContext("2d");
-  await Promise.all([250, 400, 600].map((w) => document.fonts.load(`${w} 40px ${FONT}`, "A°")).concat(document.fonts.load("40px Borel")));
+  await Promise.all([250, 400, 600].map((w) => document.fonts.load(`${w} 40px ${FONT}`, "A°अ")).concat(document.fonts.load("40px Borel")));
   const svg = icon.cloneNode(true);
   svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   svg.setAttribute("width", 192);
@@ -80,13 +81,15 @@ export async function drawCard(canvas, { data, area, offset, units, icon, site }
   write("Pritiyar Weather", EDGE, 112, { size: 42, family: "Borel" });
   write(dateText(location.localtime_epoch, offset), width - EDGE, 98, { size: 30, align: "right", max: 480 });
   write(clockText(location.localtime_epoch, offset), width - EDGE, 138, { size: 30, align: "right", colour: soft });
-  write(location.name, EDGE, 262, { size: 80, weight: 600 });
+  write(placeName(location.name), EDGE, 262, { size: 80, weight: 600 });
   if (area) write(area, EDGE, 314, { size: 34, colour: soft });
   write(units.temp(current.temp_c), EDGE - 14, 556, { size: 270, weight: 250 });
   ctx.drawImage(picture, EDGE - 6, 592, 76, 76);
-  write(current.condition.text, EDGE + 86, 648, { size: 50, weight: 600, max: width - EDGE * 2 - 86 });
+  write(conditionText(current.condition, current.is_day === 1), EDGE + 86, 648, { size: 50, weight: 600, max: width - EDGE * 2 - 86 });
   write(
-    `Feels like ${units.temp(current.feelslike_c)}. High ${units.temp(days[0].maxtemp_c)}, low ${units.temp(days[0].mintemp_c)}.`,
+    t("Feels like {feels}. High {high}, low {low}.", {
+      feels: units.temp(current.feelslike_c), high: units.temp(days[0].maxtemp_c), low: units.temp(days[0].mintemp_c),
+    }),
     EDGE, 712, { size: 34 },
   );
   ctx.shadowBlur = 0;
@@ -95,13 +98,13 @@ export async function drawCard(canvas, { data, area, offset, units, icon, site }
   cardFacts(data, units).forEach(([name, value, note], i) => {
     const x = EDGE + (i % 3) * column;
     const y = PANEL + 64 + Math.floor(i / 3) * 140;
-    write(name, x, y, { size: 26, colour: soft, max: column - 24 });
+    write(name, x, y - 7, { size: 26, colour: soft, max: column - 24 });
     write(value, x, y + 42, { size: 38, weight: 600, max: column - 24 });
     write(note, x, y + 78, { size: 25, colour: soft, max: column - 24 });
   });
 
   ctx.fillStyle = "#ffc45c";
   ctx.fillRect(0, height - 102, width, 102);
-  write(site ? `See it live at ${site}` : "See it live on Pritiyar Weather", EDGE, height - 39, { size: 36, weight: 600, colour: "#14203a", max: 660 });
-  write("Data: WeatherAPI.com", width - EDGE, height - 40, { size: 24, colour: "#14203a", align: "right", max: 260 });
+  write(site ? t("See it live at {site}", { site }) : t("See it live on Pritiyar Weather"), EDGE, height - 39, { size: 36, weight: 600, colour: "#14203a", max: 660 });
+  write(t("Data: WeatherAPI.com"), width - EDGE, height - 40, { size: 24, colour: "#14203a", align: "right", max: 260 });
 }

@@ -8,6 +8,7 @@ import Search from "./components/Search.jsx";
 import Sky from "./components/Sky.jsx";
 import { outlook, timeline } from "./lib/forecast.js";
 import { ago, clockText, dateText, dayText, hourText, makeUnits, zoneOffset } from "./lib/format.js";
+import { areaName, conditionText, loadNames, placeName, saveLanguage, startLanguage, t } from "./lib/i18n.js";
 import { sceneFor } from "./lib/scene.js";
 import { read, write } from "./lib/storage.js";
 import { useForecast } from "./useForecast.js";
@@ -37,6 +38,8 @@ const useNow = () => {
 };
 
 export default function App() {
+  const [lang, setLang] = useState(() => startLanguage(window.location.search));
+  const [, setNamed] = useState(false); // draws again once Hindi place names arrive
   const [place, setPlace] = useState(firstPlace);
   const [saved, setSaved] = useState(() => read("saved-places", []));
   const [imperial, setImperial] = useState(() => read("imperial", false));
@@ -45,6 +48,16 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [notice, setNotice] = useState("");
   const units = useMemo(() => makeUnits(imperial), [imperial]);
+
+  const switchLanguage = () => {
+    const next = lang === "hi" ? "en" : "hi";
+    saveLanguage(next);
+    setLang(next);
+  };
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    if (lang === "hi") loadNames().then(() => setNamed(true), console.error);
+  }, [lang]);
 
   const goBack = useCallback((previous) => {
     setPlace(previous);
@@ -101,8 +114,11 @@ export default function App() {
   useEffect(() => {
     if (!data) return;
     write("last-place", { q: data.q, name: data.location.name });
-    document.title = `${units.temp(data.current.temp_c)} ${data.location.name}, ${data.current.condition.text} | Pritiyar Weather`;
-  }, [data, units]);
+  }, [data]);
+  const title = data && `${units.temp(data.current.temp_c)} ${placeName(data.location.name)}, ${conditionText(data.current.condition, data.current.is_day === 1)} | Pritiyar Weather`;
+  useEffect(() => {
+    if (title) document.title = title;
+  }, [title]);
 
   const useMyLocation = () => {
     if (!navigator.geolocation) return setNotice("This browser cannot share its location.");
@@ -122,17 +138,20 @@ export default function App() {
       <header>
         <p className="brand">Pritiyar Weather</p>
         <Search saved={saved} onPick={pick} />
-        <button className="locate" onClick={useMyLocation}><Icon name="locate" /><span>My location</span></button>
-        <button className="unit" onClick={() => setImperial((v) => !v)} aria-label={imperial ? "Switch to Celsius" : "Switch to Fahrenheit"}>
+        <button className="locate" onClick={useMyLocation}><Icon name="locate" /><span>{t("My location")}</span></button>
+        <button className="unit" onClick={() => setImperial((v) => !v)} aria-label={imperial ? t("Switch to Celsius") : t("Switch to Fahrenheit")}>
           <span className={imperial ? "" : "on"}>°C</span><span className={imperial ? "on" : ""}>°F</span>
         </button>
+        <button className="unit lang" onClick={switchLanguage} lang={lang === "hi" ? "en" : "hi"} aria-label={lang === "hi" ? "Switch to English" : "हिंदी में देखें"}>
+          <span className={lang === "hi" ? "" : "on"}>EN</span><span className={lang === "hi" ? "on" : ""}>हिं</span>
+        </button>
       </header>
-      {loading && data && <div className="progress" role="status" aria-label="Loading weather" />}
+      {loading && data && <div className="progress" role="status" aria-label={t("Loading weather")} />}
       {message && (
         <div className="toast" role={error ? "alert" : "status"}>
-          <p>{message}</p>
-          {error && !error.final && <button onClick={tryAgain}>Try again</button>}
-          <button onClick={() => { clearError(); setNotice(""); }}>Close</button>
+          <p>{t(message)}</p>
+          {error && !error.final && <button onClick={tryAgain}>{t("Try again")}</button>}
+          <button onClick={() => { clearError(); setNotice(""); }}>{t("Close")}</button>
         </div>
       )}
       <main aria-busy={loading}>
@@ -152,10 +171,10 @@ export default function App() {
       </main>
       <footer>
         <p>
-          Weather data by <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">WeatherAPI.com</a>.
-          Created by <a href="https://pk042priyanshu-portfolio.netlify.app/" target="_blank" rel="noreferrer">Priyanshu Katiyar</a>.
+          {t("Weather data by")} <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">WeatherAPI.com</a>.
+          {t("Created by")} <a href="https://pk042priyanshu-portfolio.netlify.app/" target="_blank" rel="noreferrer">Priyanshu Katiyar</a>.
         </p>
-        <button onClick={() => setMoving((m) => !m)}>{moving ? "Pause the sky" : "Animate the sky"}</button>
+        <button onClick={() => setMoving((m) => !m)}>{moving ? t("Pause the sky") : t("Animate the sky")}</button>
       </footer>
       {data && (
         <Dock hours={hours} offset={zoneOffset(data.location)} selected={index} onSelect={select} playing={playing} onPlay={play} units={units} />
@@ -172,9 +191,10 @@ function Dashboard({ data, hours, hour, index, units, select, saved, setSaved, p
   const live = index === 0;
   const epoch = live ? now : hour.time_epoch;
   const area = [location.region, location.country].filter((v) => v && v !== location.name).join(", ");
+  const shownArea = areaName(area);
   const localDate = new Date((epoch + offset) * 1000);
   const day = days.find((d) => d.date === localDate.toISOString().slice(0, 10)) ?? days[0];
-  const when = live ? "Now" : `${dayText(hour.time_epoch, offset)} ${hourText(hour.time_epoch, offset)}`;
+  const when = live ? t("Now") : `${dayText(hour.time_epoch, offset)} ${hourText(hour.time_epoch, offset)}`;
   const isSaved = saved.some((p) => p.q === data.q);
   const toggleSaved = () =>
     setSaved((list) => (isSaved ? list.filter((p) => p.q !== data.q) : [{ q: data.q, name: location.name, area }, ...list].slice(0, 8)));
@@ -183,24 +203,24 @@ function Dashboard({ data, hours, hour, index, units, select, saved, setSaved, p
     <>
       <section className="hero">
         <div className="place">
-          <h1>{location.name}</h1>
-          <button className="round" aria-pressed={isSaved} aria-label={isSaved ? "Remove from saved cities" : "Save this city"} onClick={toggleSaved}>
+          <h1>{placeName(location.name)}</h1>
+          <button className="round" aria-pressed={isSaved} aria-label={isSaved ? t("Remove from saved cities") : t("Save this city")} onClick={toggleSaved}>
             <Icon name="star" filled={isSaved} />
           </button>
-          <button className="share" onClick={() => setSharing(true)} aria-haspopup="dialog"><Icon name="share" />Share</button>
+          <button className="share" onClick={() => setSharing(true)} aria-haspopup="dialog"><Icon name="share" />{t("Share")}</button>
         </div>
         {sharing && (
           <Suspense fallback={null}>
-            <ShareDialog data={data} area={area} offset={offset} units={units} onClose={() => setSharing(false)} />
+            <ShareDialog data={data} area={shownArea} offset={offset} units={units} onClose={() => setSharing(false)} />
           </Suspense>
         )}
-        <p>{area}</p>
+        <p>{shownArea}</p>
         <p className="temp">{units.temp(hour.temp_c)}</p>
-        <p className="condition"><WeatherIcon condition={hour.condition} day={hour.is_day === 1} size={36} />{hour.condition.text}</p>
-        <p>Feels like {units.temp(hour.feelslike_c)}. High {units.temp(day.maxtemp_c)}, low {units.temp(day.mintemp_c)}.</p>
-        <p>{live ? outlook(hours, offset) : `Forecast for ${dateText(epoch, offset)}, ${hourText(epoch, offset)}.`}</p>
+        <p className="condition"><WeatherIcon condition={hour.condition} day={hour.is_day === 1} size={36} />{conditionText(hour.condition, hour.is_day === 1)}</p>
+        <p>{t("Feels like {feels}. High {high}, low {low}.", { feels: units.temp(hour.feelslike_c), high: units.temp(day.maxtemp_c), low: units.temp(day.mintemp_c) })}</p>
+        <p>{live ? outlook(hours, offset) : t("Forecast for {date}, {time}.", { date: dateText(epoch, offset), time: hourText(epoch, offset) })}</p>
         <p className="clock">
-          {live ? `${dateText(now, offset)}, ${clockText(now, offset)}. Updated ${ago(now - current.last_updated_epoch)}.` : "Press Now to return to live weather."}
+          {live ? t("{date}, {time}. Updated {ago}.", { date: dateText(now, offset), time: clockText(now, offset), ago: ago(now - current.last_updated_epoch) }) : t("Press Now to return to live weather.")}
         </p>
       </section>
       <Alerts alerts={alerts} />
@@ -208,7 +228,7 @@ function Dashboard({ data, hours, hour, index, units, select, saved, setSaved, p
       <div className="columns">
         <div className="column">
           <section className="panel map-panel">
-            <h2>Weather map <span>{when}</span></h2>
+            <h2>{t("Weather map")} <span>{when}</span></h2>
             <ErrorBoundary message="The map could not load.">
               <Suspense fallback={<div className="map" />}>
                 <WeatherMap location={location} epoch={hour.time_epoch} hoursAhead={index} temp={units.temp(hour.temp_c)} pending={pending} onPick={pick} />
@@ -228,7 +248,7 @@ function Dashboard({ data, hours, hour, index, units, select, saved, setSaved, p
 }
 
 const Skeleton = () => (
-  <div className="skeleton" role="status" aria-label="Loading the weather">
+  <div className="skeleton" role="status" aria-label={t("Loading the weather")}>
     <span style={{ width: "14rem", height: "2.75rem" }} />
     <span style={{ width: "18rem", height: "9rem" }} />
     <span style={{ width: "11rem", height: "1.75rem" }} />

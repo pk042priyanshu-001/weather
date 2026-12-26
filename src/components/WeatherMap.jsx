@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { feature } from "topojson-client";
+import { nameVersion, placeName, t } from "../lib/i18n.js";
 import "leaflet/dist/leaflet.css";
 
 // Free WeatherAPI.com tiles: no key, hourly for 3 days, sharpest at zoom 6.
@@ -47,12 +48,13 @@ function drawLabels(map, group, countries, cities, home) {
   const write = (name, lat, lon, kind) => {
     if (!bounds.contains([lat, lon])) return;
     const { x, y } = map.latLngToContainerPoint([lat, lon]);
-    const half = name.length * (kind === "country" ? 4.6 : 3.6) + 6;
+    const shown = placeName(name);
+    const half = shown.length * (kind === "country" ? 4.6 : 3.6) + 6;
     const box = kind === "country" ? [x - half, y - 10, x + half, y + 10] : [x - 5, y - 9, x + half * 2 + 4, y + 9];
     if (!fits(box)) return;
     if (kind === "city") hits.push({ box, name, lat, lon });
     const html = document.createElement("span");
-    html.textContent = name;
+    html.textContent = shown;
     L.marker([lat, lon], {
       pane: "names", interactive: false, keyboard: false,
       icon: L.divIcon({ className: `map-name ${kind}`, html, iconSize: [0, 0] }),
@@ -69,7 +71,9 @@ function drawLabels(map, group, countries, cities, home) {
 }
 
 export default function WeatherMap({ location, epoch, hoursAhead, temp, pending, onPick }) {
-  const { lat, lon, name } = location;
+  const { lat, lon } = location;
+  const name = placeName(location.name);
+  const names = nameVersion();
   const box = useRef(null);
   const map = useRef(null);
   const marker = useRef(null);
@@ -128,7 +132,7 @@ export default function WeatherMap({ location, epoch, hoursAhead, temp, pending,
 
   // The pin: jumps to a clicked spot at once, then shows its temperature.
   const pin = pending ?? { lat, lon };
-  const pinText = pending ? `${pending.name ?? "Loading"}…` : `${name}, ${temp}`;
+  const pinText = pending ? `${pending.name ? placeName(pending.name) : t("Loading")}…` : `${name}, ${temp}`;
   useEffect(() => {
     const m = map.current;
     if (!m.getBounds().pad(-0.1).contains([pin.lat, pin.lon])) m.setView([pin.lat, pin.lon], Math.max(m.getZoom(), 5));
@@ -172,7 +176,7 @@ export default function WeatherMap({ location, epoch, hoursAhead, temp, pending,
       redraw.current = null;
     };
   }, []);
-  useEffect(() => redraw.current?.(), [pin.lat, pin.lon, pinText]);
+  useEffect(() => redraw.current?.(), [pin.lat, pin.lon, pinText, names]);
 
   // Keep the old hour visible until the new one has loaded, so playing the
   // forecast does not flicker.
@@ -201,24 +205,24 @@ export default function WeatherMap({ location, epoch, hoursAhead, temp, pending,
   return (
     <>
       <div className="map-bar">
-        <div className="segments" role="group" aria-label="Map layer">
+        <div className="segments" role="group" aria-label={t("Map layer")}>
           {LAYERS.map((l) => (
-            <button key={l.id} aria-pressed={l === layer} onClick={() => setLayer(l)}>{l.name}</button>
+            <button key={l.id} aria-pressed={l === layer} onClick={() => setLayer(l)}>{t(l.name)}</button>
           ))}
         </div>
         <p className="legend">
-          {layer.low}
+          {t(layer.low)}
           <span style={{ background: `linear-gradient(90deg, ${layer.scale})` }} />
-          {layer.high}
+          {t(layer.high)}
         </p>
       </div>
-      <div className="map" ref={box} role="region" aria-label={`${layer.name} map around ${name}. Click a place to see its weather.`} />
+      <div className="map" ref={box} role="region" aria-label={t("{layer} map around {place}. Click a place to see its weather.", { layer: t(layer.name), place: name })} />
       <p className="hint" role="status">
         {!covered
-          ? "The map covers the next 3 days only."
+          ? t("The map covers the next 3 days only.")
           : failed
-            ? "Some of the map could not load. Try another hour or layer."
-            : "Select any place on the map to see its weather."}
+            ? t("Some of the map could not load. Try another hour or layer.")
+            : t("Select any place on the map to see its weather.")}
       </p>
     </>
   );

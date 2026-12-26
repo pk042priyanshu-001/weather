@@ -22,6 +22,10 @@ The key is only used by the serverless function in `netlify/functions`, so it ne
 - `server`: talks to WeatherAPI.com. Used by both the local server and the Netlify function.
 - `tests`: checks for the server and the forecast text.
 
+## Languages
+
+English text in the code is the key, and `src/lib/hindi.js` holds its Hindi. When you add text, wrap it in `t("...")` and add the Hindi there; `npm test` fails if one is missing. Place names are in `src/lib/names-hi.js` (Natural Earth and Unicode CLDR), which loads only when someone uses Hindi.
+
 ## Sharing
 
 `src/lib/card.js` draws the share picture in the browser. `netlify/edge-functions/preview.js` gives shared city links their own title and text in chat apps. The site address on both comes from wherever the site is hosted, so nothing needs changing if the domain changes.

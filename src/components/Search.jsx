@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { areaName, englishNames, isHindi, placeName, t } from "../lib/i18n.js";
 import { Icon } from "./Icons.jsx";
+
+async function find(query, signal) {
+  const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal });
+  const body = await res.json();
+  if (!res.ok) throw Object.assign(new Error(body.error), { shown: true });
+  return body.map((p) => ({ q: `id:${p.id}`, name: p.name, area: [p.region, p.country].filter(Boolean).join(", ") }));
+}
 
 export default function Search({ saved, onPick }) {
   const [text, setText] = useState("");
@@ -18,12 +26,11 @@ export default function Search({ saved, onPick }) {
     const abort = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: abort.signal });
-        const body = await res.json();
-        if (res.ok) setResults(body.map((p) => ({ q: `id:${p.id}`, name: p.name, area: [p.region, p.country].filter(Boolean).join(", ") })));
-        else setError(body.error);
-      } catch {
-        if (!abort.signal.aborted) setError("Search is not available right now.");
+        const queries = isHindi(query) ? await englishNames(query) : [query];
+        const lists = await Promise.all(queries.map((name) => find(name, abort.signal)));
+        if (!abort.signal.aborted) setResults([...new Map(lists.flat().map((p) => [p.q, p])).values()].slice(0, 10));
+      } catch (e) {
+        if (!abort.signal.aborted) setError(e.shown ? e.message : "Search is not available right now.");
       }
     }, 220);
     return () => {
@@ -44,7 +51,7 @@ export default function Search({ saved, onPick }) {
   }, []);
 
   const list = open ? (query ? results : saved) ?? [] : [];
-  const message = open && query && (error || (results?.length === 0 ? "No place found. Check the spelling, or click it on the map." : ""));
+  const message = open && query && (error ? t(error) : results?.length === 0 ? t("No place found. Check the spelling, or click it on the map.") : "");
 
   const choose = ({ q, name, area }) => {
     setText("");
@@ -73,14 +80,14 @@ export default function Search({ saved, onPick }) {
         ref={input}
         type="text"
         role="combobox"
-        aria-label="Search for a city"
+        aria-label={t("Search for a city")}
         aria-expanded={list.length > 0}
         aria-controls="places"
         aria-activedescendant={list.length ? `place-${active}` : undefined}
         aria-autocomplete="list"
         autoComplete="off"
         enterKeyHint="search"
-        placeholder="Search for a city"
+        placeholder={t("Search for a city")}
         value={text}
         onFocus={() => { setActive(0); setOpen(true); }}
         onBlur={() => setOpen(false)}
@@ -89,9 +96,9 @@ export default function Search({ saved, onPick }) {
       />
       {(list.length > 0 || message) && (
         <div className="search-menu">
-          {!query && <p className="search-title">Saved cities</p>}
+          {!query && <p className="search-title">{t("Saved cities")}</p>}
           {message && <p role="status">{message}</p>}
-          <ul id="places" role="listbox" aria-label={query ? "Places" : "Saved cities"}>
+          <ul id="places" role="listbox" aria-label={query ? t("Places") : t("Saved cities")}>
             {list.map((place, i) => (
               <li
                 key={place.q}
@@ -102,8 +109,8 @@ export default function Search({ saved, onPick }) {
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={() => choose(place)}
               >
-                {place.name}
-                <span>{place.area}</span>
+                {placeName(place.name)}
+                <span>{areaName(place.area)}</span>
               </li>
             ))}
           </ul>
